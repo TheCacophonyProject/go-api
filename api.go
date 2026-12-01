@@ -266,7 +266,6 @@ func newHTTPClient() *http.Client {
 			DialContext: (&net.Dialer{
 				Timeout:   timeout, // connection timeout
 				KeepAlive: 30 * time.Second,
-				DualStack: true,
 			}).DialContext,
 
 			TLSHandshakeTimeout:   timeout,
@@ -308,6 +307,12 @@ func (api *CacophonyAPI) UploadVideo(filePath string, data map[string]any) (int,
 	}
 	data["fileHash"] = hash
 
+	// Allow the caller to override the filename of the multipart "file" part.
+	filename := filepath.Base(filePath)
+	if v, ok := data["filename"].(string); ok && v != "" {
+		filename = v
+	}
+
 	dataMarshaled, err := json.Marshal(data)
 	if err != nil {
 		return 0, err
@@ -342,7 +347,7 @@ func (api *CacophonyAPI) UploadVideo(filePath string, data map[string]any) (int,
 		}
 		defer f.Close()
 
-		fileWriter, err := w.CreateFormFile("file", filepath.Base(filePath))
+		fileWriter, err := w.CreateFormFile("file", filename)
 		if err != nil {
 			_ = pipeWriter.CloseWithError(err)
 			return

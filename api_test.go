@@ -80,6 +80,8 @@ func TestMain(m *testing.M) {
 	setSaltGrains = func(_ saltutil.Grains) error {
 		return nil
 	}
+	// And not to change the hostname of the machine running the tests
+	applyHostname = func(_ string) {}
 	os.Exit(m.Run())
 }
 

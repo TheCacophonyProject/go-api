@@ -17,6 +17,7 @@ package api
 
 import (
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
 
@@ -91,16 +92,24 @@ func (c *Config) write() error {
 	d.ID = c.DeviceID
 	d.Name = c.DeviceName
 	d.Server = c.ServerURL
-	if err := c.configRW.Set(goconfig.DeviceKey, &d); err != nil {
-		return err
-	}
-
 	var s goconfig.Secrets
 	if err := c.configRW.Unmarshal(goconfig.SecretsKey, &s); err != nil {
 		return err
 	}
 	s.DevicePassword = c.DevicePassword
-	return c.configRW.Set(goconfig.SecretsKey, &s)
+
+	// The device and its password are written at once. Otherwise, after the device
+	// reregisters, the config would have its new id with the old password for a
+	// moment, and anything reading it then would fail to authenticate.
+	c.configRW.AutoWrite = false
+	defer func() { c.configRW.AutoWrite = true }()
+	if err := c.configRW.Set(goconfig.DeviceKey, &d); err != nil {
+		return err
+	}
+	if err := c.configRW.Set(goconfig.SecretsKey, &s); err != nil {
+		return err
+	}
+	return c.configRW.Write()
 }
 
 func (c *Config) validate() error {
@@ -162,6 +171,9 @@ func updateHostnameAndSaltGrains(device *CacophonyDevice) error {
 		return err
 	}
 
+	// Use the new hostname now rather than after a reboot.
+	applyHostname(device.hostname())
+
 	// Write the new salt grains.
 	grains := saltutil.Grains{
 		DeviceName: device.name,
@@ -183,6 +195,20 @@ func updateHostnameAndSaltGrains(device *CacophonyDevice) error {
 // setSaltGrains is a wrapper around the saltutil.SetGrains command. This is done for testing purposes.
 var setSaltGrains = func(grains saltutil.Grains) error {
 	return saltutil.SetGrains(grains, log)
+}
+
+// applyHostname sets the running system's hostname, and restarts avahi-daemon so
+// that it advertises the device by the new name over mDNS, since Sidekick finds
+// devices by it. avahi-daemon only reads the hostname when it starts. Failures
+// are only logged, as the hostname files are written, so a reboot still applies it.
+var applyHostname = func(hostname string) {
+	if out, err := exec.Command("hostname", hostname).CombinedOutput(); err != nil {
+		log.Errorf("Failed to set hostname: %v: %s", err, out)
+		return
+	}
+	if out, err := exec.Command("systemctl", "try-restart", "--no-block", "avahi-daemon").CombinedOutput(); err != nil {
+		log.Errorf("Failed to restart avahi-daemon: %v: %s", err, out)
+	}
 }
 
 var Fs = afero.NewOsFs()
