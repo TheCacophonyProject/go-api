@@ -266,7 +266,6 @@ func newHTTPClient() *http.Client {
 			DialContext: (&net.Dialer{
 				Timeout:   timeout, // connection timeout
 				KeepAlive: 30 * time.Second,
-				DualStack: true,
 			}).DialContext,
 
 			TLSHandshakeTimeout:   timeout,
