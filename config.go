@@ -91,16 +91,24 @@ func (c *Config) write() error {
 	d.ID = c.DeviceID
 	d.Name = c.DeviceName
 	d.Server = c.ServerURL
-	if err := c.configRW.Set(goconfig.DeviceKey, &d); err != nil {
-		return err
-	}
-
 	var s goconfig.Secrets
 	if err := c.configRW.Unmarshal(goconfig.SecretsKey, &s); err != nil {
 		return err
 	}
 	s.DevicePassword = c.DevicePassword
-	return c.configRW.Set(goconfig.SecretsKey, &s)
+
+	// The device and its password are written at once. Otherwise, after the device
+	// reregisters, the config would have its new id with the old password for a
+	// moment, and anything reading it then would fail to authenticate.
+	c.configRW.AutoWrite = false
+	defer func() { c.configRW.AutoWrite = true }()
+	if err := c.configRW.Set(goconfig.DeviceKey, &d); err != nil {
+		return err
+	}
+	if err := c.configRW.Set(goconfig.SecretsKey, &s); err != nil {
+		return err
+	}
+	return c.configRW.Write()
 }
 
 func (c *Config) validate() error {
