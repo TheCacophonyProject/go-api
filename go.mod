@@ -3,7 +3,7 @@ module github.com/TheCacophonyProject/go-api
 go 1.25.0
 
 require (
-	github.com/TheCacophonyProject/go-config v1.37.0
+	github.com/TheCacophonyProject/go-config v1.38.0
 	github.com/TheCacophonyProject/go-utils v0.1.3
 	github.com/spf13/afero v1.6.0
 	github.com/stretchr/testify v1.9.0
